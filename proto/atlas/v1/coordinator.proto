@@ -1,0 +1,158 @@
+syntax = "proto3";
+
+package atlas.v1;
+
+option go_package = "github.com/atlas-compute/atlas/gen/go/atlas/v1;atlasv1";
+
+import "atlas/v1/common.proto";
+
+// JobService is the control plane facing the research SDK.
+service JobService {
+  rpc SubmitJob(SubmitJobRequest) returns (SubmitJobResponse);
+  rpc GetJob(GetJobRequest) returns (GetJobResponse);
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
+  rpc CancelJob(CancelJobRequest) returns (CancelJobResponse);
+  rpc GetTaskResults(GetTaskResultsRequest) returns (GetTaskResultsResponse);
+}
+
+message SubmitJobRequest {
+  string name = 1;
+  ResourceReq resources = 2;
+  // One payload template applied to every task; per-task args live in tasks[].
+  TaskPayload payload_template = 3;
+  repeated TaskSpec tasks = 4;
+  int32 priority = 5; // higher = sooner; default 0
+}
+
+message TaskSpec {
+  // Per-task parameter blob (pickled kwargs). Combined with payload_template
+  // on the worker so we don't duplicate the callable N times on the wire
+  // when the batch is large — Phase 1 still sends both; Phase 3 content-addresses.
+  bytes params = 1;
+  string task_key = 2; // optional client-side idempotency / labeling (e.g. seed)
+}
+
+message SubmitJobResponse {
+  Job job = 1;
+}
+
+message GetJobRequest {
+  string job_id = 1;
+}
+
+message GetJobResponse {
+  Job job = 1;
+}
+
+message ListTasksRequest {
+  string job_id = 1;
+  TaskState state_filter = 2; // UNSPECIFIED = all
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+  int32 total = 2;
+}
+
+message CancelJobRequest {
+  string job_id = 1;
+}
+
+message CancelJobResponse {
+  Job job = 1;
+}
+
+message GetTaskResultsRequest {
+  string job_id = 1;
+  bool include_failed = 2;
+}
+
+message GetTaskResultsResponse {
+  repeated TaskResultEntry results = 1;
+  bool complete = 2; // true when no tasks remain pending/running
+}
+
+message TaskResultEntry {
+  string task_id = 1;
+  string task_key = 2;
+  TaskState state = 3;
+  TaskResult result = 4;
+}
+
+// WorkerService is the control plane facing compute nodes.
+service WorkerService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc PollTask(PollTaskRequest) returns (PollTaskResponse);
+  rpc ReportTaskStart(ReportTaskStartRequest) returns (ReportTaskStartResponse);
+  rpc ReportTaskComplete(ReportTaskCompleteRequest) returns (ReportTaskCompleteResponse);
+}
+
+message RegisterRequest {
+  WorkerCapabilities capabilities = 1;
+}
+
+message RegisterResponse {
+  string worker_id = 1;
+  int64 heartbeat_interval_ms = 2;
+  int64 lease_ttl_ms = 3;
+}
+
+message HeartbeatRequest {
+  string worker_id = 1;
+  // Free capacity right now (not total hardware).
+  int32 free_cpu = 2;
+  int64 free_memory_bytes = 3;
+  int32 free_gpu = 4;
+  repeated string running_task_ids = 5;
+}
+
+message HeartbeatResponse {
+  bool ok = 1;
+  // Tasks the coordinator believes this worker owns but worker did not
+  // report — worker should abandon/cancel them (lease loss / restart).
+  repeated string revoke_task_ids = 2;
+}
+
+message PollTaskRequest {
+  string worker_id = 1;
+  int32 max_tasks = 2; // Phase 1: typically 1
+}
+
+message PollTaskResponse {
+  repeated AssignedTask tasks = 1;
+}
+
+message AssignedTask {
+  string task_id = 1;
+  string job_id = 2;
+  ResourceReq resources = 3;
+  TaskPayload payload = 4;
+  bytes params = 5;
+  string lease_id = 6;
+  int64 lease_deadline_unix_ms = 7;
+  int32 attempt = 8;
+}
+
+message ReportTaskStartRequest {
+  string worker_id = 1;
+  string task_id = 2;
+  string lease_id = 3;
+}
+
+message ReportTaskStartResponse {
+  bool accepted = 1;
+}
+
+message ReportTaskCompleteRequest {
+  string worker_id = 1;
+  string task_id = 2;
+  string lease_id = 3;
+  TaskResult result = 4;
+}
+
+message ReportTaskCompleteResponse {
+  bool accepted = 1;
+}

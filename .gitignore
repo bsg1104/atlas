@@ -1,0 +1,48 @@
+# Build
+bin/
+build/
+dist/
+out/
+*.o
+*.a
+*.so
+*.dylib
+cmake-build-*/
+
+# Generated
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Go
+coordinator/bin/
+*.test
+coverage.out
+vendor/
+
+# IDE / OS
+.idea/
+.vscode/
+.cursor/
+*.swp
+.DS_Store
+
+# Secrets / local
+.env
+.env.local
+*.pem
+
+# Data
+data/
+.minio/
+*.db
+
+# Node (dashboard, later)
+node_modules/
+.next/

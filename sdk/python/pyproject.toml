@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atlas-sdk"
+version = "0.1.0"
+description = "Research SDK for the Atlas distributed compute platform"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "grpcio>=1.60",
+  "protobuf>=4.25",
+  "cloudpickle>=3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "grpcio-tools>=1.60"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["atlas*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

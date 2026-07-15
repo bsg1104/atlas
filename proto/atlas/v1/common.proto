@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package atlas.v1;
+
+option go_package = "github.com/atlas-compute/atlas/gen/go/atlas/v1;atlasv1";
+
+// ResourceReq describes what a task needs to run.
+message ResourceReq {
+  int32 cpu = 1;            // logical CPUs
+  int64 memory_bytes = 2;   // RAM reservation
+  int32 gpu = 3;            // GPU count (0 = none)
+}
+
+// WorkerCapabilities is advertised by a worker at registration
+// and refreshed on heartbeat. The scheduler matches ResourceReq
+// against free capacity derived from these fields.
+message WorkerCapabilities {
+  string worker_id = 1;
+  string hostname = 2;
+  int32 cpu = 3;
+  int64 memory_bytes = 4;
+  int32 gpu = 5;
+  string architecture = 6;  // e.g. "x86_64", "arm64"
+  repeated string labels = 7;
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  JOB_STATE_PENDING = 1;
+  JOB_STATE_RUNNING = 2;
+  JOB_STATE_SUCCEEDED = 3;
+  JOB_STATE_FAILED = 4;
+  JOB_STATE_CANCELLED = 5;
+}
+
+enum TaskState {
+  TASK_STATE_UNSPECIFIED = 0;
+  TASK_STATE_PENDING = 1;
+  TASK_STATE_ASSIGNED = 2;
+  TASK_STATE_RUNNING = 3;
+  TASK_STATE_SUCCEEDED = 4;
+  TASK_STATE_FAILED = 5;
+  TASK_STATE_CANCELLED = 6;
+}
+
+// TaskPayload is the unit of work a worker executes.
+// Phase 1: opaque bytes interpreted by the Python executor
+// (cloudpickle of callable + kwargs). Later phases add
+ // dataset refs and artifact staging without changing the wire shape.
+message TaskPayload {
+  string runtime = 1;       // "python" | "binary"
+  bytes blob = 2;           // serialized callable + args
+  string entrypoint = 3;    // optional; used for binary runtime
+}
+
+message TaskResult {
+  bool success = 1;
+  bytes output = 2;         // cloudpickle / JSON result
+  string error = 3;
+  int64 runtime_ms = 4;
+}
+
+message Job {
+  string id = 1;
+  string name = 2;
+  JobState state = 3;
+  ResourceReq resources = 4;
+  int32 total_tasks = 5;
+  int32 completed_tasks = 6;
+  int32 failed_tasks = 7;
+  int64 created_at_unix_ms = 8;
+  int64 updated_at_unix_ms = 9;
+}
+
+message Task {
+  string id = 1;
+  string job_id = 2;
+  TaskState state = 3;
+  ResourceReq resources = 4;
+  string worker_id = 5;
+  int32 attempt = 6;
+  TaskResult result = 7;
+  int64 created_at_unix_ms = 8;
+  int64 updated_at_unix_ms = 9;
+}

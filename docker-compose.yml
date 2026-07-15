@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: atlas
+      POSTGRES_DB: atlas
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./coordinator/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: atlas
+      MINIO_ROOT_PASSWORD: atlassecret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    # Phase 1 keeps MinIO up for later dataset/artifact work; coordinator
+    # does not depend on it yet.
+
+  coordinator:
+    build:
+      context: .
+      dockerfile: coordinator/Dockerfile
+    environment:
+      ATLAS_DB_DSN: postgres://atlas:atlas@postgres:5432/atlas?sslmode=disable
+      ATLAS_LISTEN_ADDR: :50051
+      ATLAS_LOG_LEVEL: info
+    ports:
+      - "50051:50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    environment:
+      ATLAS_COORDINATOR: coordinator:50051
+      ATLAS_WORKER_CPU: "4"
+      ATLAS_WORKER_MEMORY_BYTES: "8589934592"
+      ATLAS_WORKER_GPU: "0"
+      ATLAS_PYTHON: python3
+    depends_on:
+      - coordinator
+    # Scale with: docker compose up --scale worker=2
+
+volumes:
+  pgdata:
+  miniodata:
